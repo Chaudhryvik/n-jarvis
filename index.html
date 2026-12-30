@@ -520,7 +520,7 @@
   }
 
   // Pehle naya model, agar wo na mile to purana model try karta hai
-  const BUILD_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const BUILD_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
 
   async function callGeminiModel(model, body) {
     const res = await fetch(
@@ -657,13 +657,16 @@
   async function askGemini(question) {
     const history = store.get(CHAT_STORE, []);
     const contents = [...history, { role: 'user', parts: [{ text: question }] }];
-    const res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(getKey()),
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: buildSystem() }] }, contents }) }
-    );
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 160));
-    const data = await res.json();
+    const body = { systemInstruction: { parts: [{ text: buildSystem() }] }, contents };
+    let ok = null, lastErr = '';
+    for (const model of BUILD_MODELS) {
+      const r = await callGeminiModel(model, body);
+      if (r.ok) { ok = r; break; }
+      lastErr = 'HTTP ' + r.status + ' (' + model + ') ' + r.raw.slice(0, 160);
+      if (r.status !== 404 && r.status !== 400) throw new Error(lastErr);
+    }
+    if (!ok) throw new Error(lastErr || 'Koi model nahi chala');
+    const data = JSON.parse(ok.raw);
     const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
     if (!text) throw new Error('Khaali jawab aaya');
     history.push({ role: 'user', parts: [{ text: question }] });
