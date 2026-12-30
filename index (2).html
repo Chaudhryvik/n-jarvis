@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>N (एन) — STARK HUD</title>
+<style>
+  :root { --bg:#05070a; --panel:#0b0d10; --line:#3a2a10; --amber:#ffb020; --amber-hot:#ff7a00; --gold:#ffd27a; --cyan:#3fe0ff; --text-dim:#8a7a5a; --red:#ff4d4d; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  html, body { min-height:100%; background:var(--bg); color:var(--gold); font-family:"Courier New", ui-monospace, monospace; }
+  body { padding:env(safe-area-inset-top,0) 10px env(safe-area-inset-bottom,0);
+    background-image:linear-gradient(rgba(255,176,32,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,176,32,.035) 1px,transparent 1px);
+    background-size:24px 24px; overflow-x:hidden; }
+  .app { max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:12px; padding:12px 0 130px; }
+  .panel { background:linear-gradient(180deg,rgba(255,176,32,.05),rgba(0,0,0,0)),var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .title { font-size:12px; letter-spacing:3px; color:var(--amber); padding-bottom:8px; border-bottom:1px solid var(--line); margin-bottom:10px; }
+  .ok { color:var(--cyan); font-size:12px; letter-spacing:2px; }
+  .clock { color:var(--cyan); letter-spacing:2px; font-weight:bold; font-size:13px; }
+  .top { display:grid; grid-template-columns:1fr 1.15fr; gap:12px; }
+  .stat { margin-bottom:10px; }
+  .stat-head { display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px; }
+  .bar { height:6px; background:#1d1608; border-radius:3px; overflow:hidden; }
+  .bar > i { display:block; height:100%; width:0; border-radius:3px; background:linear-gradient(90deg,var(--amber-hot),var(--gold)); transition:width 1.2s ease; }
+  .spark { display:flex; align-items:flex-end; gap:6px; height:64px; margin-top:8px; }
+  .spark i { flex:1; background:linear-gradient(180deg,var(--gold),var(--amber-hot)); border-radius:3px 3px 0 0; height:20%; transition:height .6s ease; }
+  .unit { border:1px solid var(--line); padding:8px 10px; display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .unit b { display:block; font-size:22px; color:var(--amber); text-shadow:0 0 8px rgba(255,176,32,.6); letter-spacing:2px; }
+  .unit small { font-size:10px; color:var(--text-dim); letter-spacing:2px; }
+  .unit .state { text-align:right; color:var(--cyan); font-size:11px; letter-spacing:1px; line-height:1.4; }
+  .core-wrap { position:relative; height:300px; display:flex; align-items:center; justify-content:center; }
+  .core-meta { position:absolute; font-size:11px; color:var(--text-dim); letter-spacing:1px; line-height:1.6; }
+  .core-meta.tl { top:6px; left:4px; } .core-meta.tr { top:6px; right:4px; text-align:right; }
+  .core-meta.bl { bottom:6px; left:4px; } .core-meta.br { bottom:6px; right:4px; text-align:right; }
+  .arc-outer { position:absolute; width:300px; height:300px; border-radius:50%; border:2px dashed rgba(255,176,32,.55); animation:spin 28s linear infinite; }
+  .arc-ring { position:absolute; width:240px; height:240px; border-radius:50%; border:4px solid transparent; border-top-color:var(--amber); border-right-color:var(--amber); animation:spin 6s linear infinite reverse; transform:rotate(-30deg); }
+  .core { position:relative; width:180px; height:180px; border-radius:50%; background:radial-gradient(circle at 50% 40%,#0e1820,#020304 70%); border:3px solid var(--cyan); box-shadow:0 0 18px rgba(63,224,255,.6),inset 0 0 22px rgba(63,224,255,.25); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .core canvas { width:100%; height:100%; }
+  .core-label { position:absolute; bottom:8px; left:0; right:0; text-align:center; font-size:14px; letter-spacing:4px; color:var(--gold); }
+  .core-label.listening { color:var(--red); animation:blink 1s steps(2) infinite; }
+  .core-label.speaking { color:var(--cyan); }
+  .core-label.thinking { color:var(--amber); animation:blink 1.2s steps(2) infinite; }
+  .modules { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .mod { background:#0a0a0a; border:1px solid var(--line); color:var(--gold); padding:12px 0 10px; border-radius:8px; font-family:inherit; font-size:10px; letter-spacing:1.5px; cursor:pointer; }
+  .mod span { display:block; font-size:16px; color:var(--amber); margin-bottom:4px; }
+  .mod:active { border-color:var(--amber); background:rgba(255,176,32,.08); }
+  .console { min-height:64px; font-size:15px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .console .you { color:var(--cyan); }
+  .box { border:1px solid var(--amber); }
+  .hint { font-size:11px; color:var(--text-dim); line-height:1.6; margin-bottom:8px; }
+  .keyrow { display:flex; gap:8px; }
+  .keyrow input, .addrow input, .input-row input, .pv-bar input { flex:1; min-width:0; background:#050505; border:1px solid var(--line); color:var(--gold); font-family:inherit; font-size:14px; padding:10px; border-radius:6px; outline:none; }
+  .keyrow input:focus, .addrow input:focus, .input-row input:focus, .pv-bar input:focus { border-color:var(--amber); }
+  .btn { background:var(--amber); border:0; color:#1a0f00; font-family:inherit; font-weight:bold; padding:10px 14px; border-radius:6px; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--gold); border:1px solid var(--line); }
+  .input-row { display:flex; gap:8px; margin-top:10px; }
+  .list { list-style:none; display:flex; flex-direction:column; gap:6px; margin-bottom:10px; max-height:220px; overflow-y:auto; }
+  .item { display:flex; align-items:center; gap:8px; background:#070707; border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .item-text { flex:1; font-size:13px; line-height:1.4; cursor:pointer; word-break:break-word; }
+  .item-del { background:transparent; border:1px solid var(--line); color:var(--red); font-family:inherit; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  .empty { font-size:12px; color:var(--text-dim); padding:6px 0; }
+  .addrow { display:flex; gap:8px; }
+  .dock { position:fixed; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom,0)); max-width:460px; margin:0 auto; background:linear-gradient(180deg,#120d05,#0a0805); border:1px solid var(--amber); border-radius:60px; height:96px; display:flex; align-items:center; justify-content:space-between; padding:0 16px; box-shadow:0 0 24px rgba(255,176,32,.15); }
+  .pill { border:1px solid var(--line); background:transparent; color:var(--gold); font-family:inherit; font-size:12px; letter-spacing:2px; padding:10px 14px; border-radius:30px; cursor:pointer; }
+  .mic { width:74px; height:74px; margin-top:-26px; border-radius:50%; border:3px solid #fff3d6; background:radial-gradient(circle at 50% 30%,#ffd27a,var(--amber-hot)); color:#1a0f00; font-size:28px; cursor:pointer; box-shadow:0 0 22px rgba(255,122,0,.7); display:flex; align-items:center; justify-content:center; }
+  .mic.live { background:radial-gradient(circle at 50% 30%,#ff8a8a,var(--red)); box-shadow:0 0 26px rgba(255,77,77,.8); animation:pulse 1s ease-in-out infinite; }
+
+  /* Preview overlay */
+  .overlay { position:fixed; inset:0; z-index:50; background:#05070a; display:flex; flex-direction:column; padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0); }
+  .pv-top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .pv-title { font-size:12px; letter-spacing:2px; color:var(--amber); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pv-frame { flex:1; width:100%; border:0; background:#fff; }
+  .pv-bar { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:#070707; }
+  .pv-status { font-size:11px; color:var(--text-dim); padding:6px 12px 0; min-height:18px; }
+
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes blink { 50% { opacity:.2; } }
+  @keyframes pulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.07); } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="top">
+    <div class="panel">
+      <div class="row title" style="border:0;margin:0;padding:0 0 8px;"><span>SYSTEM</span><span class="ok">ONLINE</span></div>
+      <div class="stat" style="margin-top:10px;"><div class="stat-head"><span>POWER</span><span id="powerVal">95%</span></div><div class="bar"><i id="powerBar"></i></div></div>
+      <div class="stat"><div class="stat-head"><span>NEURAL</span><span id="neuralVal">78%</span></div><div class="bar"><i id="neuralBar"></i></div></div>
+      <div class="spark" id="spark"></div>
+    </div>
+    <div class="panel">
+      <div class="row" style="border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px;">
+        <span class="title" style="border:0;margin:0;padding:0;">STARK OS</span><span class="clock" id="clock">--:--</span>
+      </div>
+      <div class="unit"><div><small>UNIT</small><b>N-MK1</b></div><div class="state" id="unitState">STANDBY</div></div>
+      <div class="stat"><div class="stat-head"><span>CPU</span><span id="cpuVal">38%</span></div><div class="bar"><i id="cpuBar"></i></div></div>
+      <div class="stat"><div class="stat-head"><span>MEM</span><span id="memVal">54%</span></div><div class="bar"><i id="memBar"></i></div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row title" style="margin-bottom:6px;"><span>CONSOLE // ARC CORE</span><span style="color:var(--gold)">N (एन)</span></div>
+    <div class="core-wrap">
+      <div class="core-meta tl">ID: N-001<br>MODE: <span id="modeTxt">VOICE</span></div>
+      <div class="core-meta tr">LINK: <span id="linkTxt">OFFLINE</span><br>MEM: <span id="memCount">0</span></div>
+      <div class="arc-outer"></div><div class="arc-ring"></div>
+      <div class="core"><canvas id="orb" width="360" height="360"></canvas></div>
+      <div class="core-label" id="coreLabel">STANDBY</div>
+      <div class="core-meta bl">LAT: READY<br>MIC: <span id="micTxt">STANDBY</span></div>
+      <div class="core-meta br">CORE: STABLE<br>TEMP: OK</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row title" style="margin-bottom:10px;"><span>/STORAGE/N-MODULES</span><span style="color:var(--cyan)">TAP</span></div>
+    <div class="modules">
+      <button class="mod" data-cmd="apps"><span>▣</span>APPS</button>
+      <button class="mod" data-cmd="web"><span>◈</span>WEB</button>
+      <button class="mod" data-cmd="view"><span>▶</span>VIEW</button>
+      <button class="mod" data-cmd="scan"><span>◬</span>SCAN</button>
+    </div>
+  </div>
+
+  <!-- BUILDER -->
+  <div class="panel box">
+    <div class="row title" style="margin-bottom:8px;"><span>BUILDER // BANAYE PAGE</span><span class="ok" id="buildBadge">0</span></div>
+    <div class="hint">
+      Bolo ya likho: "calculator banao", "order page banao", "landing page banao".<br>
+      Page ban jayega aur preview khulega. Wahan type karke badlav kar sakte ho, DOWNLOAD se phone mein save kar sakte ho.
+    </div>
+    <ul class="list" id="buildList"></ul>
+  </div>
+
+  <!-- PHONE ACTIONS -->
+  <div class="panel box">
+    <div class="row title" style="margin-bottom:8px;"><span>PHONE ACTIONS</span><span class="ok" id="pendingBadge">READY</span></div>
+    <div class="hint">
+      "5 minute ka timer lagao"<br>
+      "7 baje alarm lagao"<br>
+      "9876543210 ko call karo"<br>
+      "WhatsApp kholo" / "YouTube kholo" / "Maps kholo" / "Settings kholo"<br>
+      "note: kal dukan jaana hai" (notes save honge, "mere notes" se dekho)<br>
+      <span style="color:var(--amber)">Har action se pehle N poochega, aap "haan" ya "nahi" bolo.</span>
+    </div>
+  </div>
+
+  <!-- MEMORY -->
+  <div class="panel box">
+    <div class="row title" style="margin-bottom:8px;"><span>MEMORY // N KI YAADEIN</span><span class="ok" id="memBadge">0</span></div>
+    <div class="hint">Chat mein "yaad rakho: ..." bolo. Kisi yaad par tap karke badal sakte ho, ✕ se hata sakte ho.</div>
+    <ul class="list" id="memList"></ul>
+    <div class="addrow">
+      <input id="memIn" placeholder="Jaise: mera shop Ramesh Kirana hai" autocomplete="off">
+      <button class="btn" id="memAdd">ADD</button>
+    </div>
+  </div>
+
+  <!-- API KEY -->
+  <div class="panel box">
+    <div class="row title" style="margin-bottom:8px;"><span>API KEY // GEMINI</span><span class="ok" id="keyBadge">—</span></div>
+    <div class="hint">Free key: aistudio.google.com par "Get API key" se banao, phir yahan paste karo. Sirf is phone mein save hogi.</div>
+    <div class="keyrow">
+      <input id="keyInput" type="password" placeholder="AIza... yahan paste karo" autocomplete="off">
+      <button class="btn" id="keySave">SAVE</button>
+    </div>
+    <div class="keyrow" style="margin-top:8px;">
+      <button class="btn ghost" id="keyClear" style="flex:1;">KEY HATAO</button>
+    </div>
+  </div>
+
+  <!-- CHAT -->
+  <div class="panel">
+    <div class="console" id="console"></div>
+    <div class="input-row">
+      <input id="textIn" placeholder="Yahan type karo ya mic dabao..." autocomplete="off">
+      <button class="btn" id="sendBtn">BHEJO</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- PREVIEW OVERLAY -->
+<div class="overlay" id="preview" hidden>
+  <div class="pv-top">
+    <span class="pv-title" id="pvTitle">N PAGE</span>
+    <div class="row" style="gap:6px;">
+      <button class="btn ghost" id="pvDl">DOWNLOAD</button>
+      <button class="btn ghost" id="pvClose">BAND</button>
+    </div>
+  </div>
+  <iframe class="pv-frame" id="pvFrame" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  <div class="pv-status" id="pvStatus"></div>
+  <div class="pv-bar">
+    <input id="pvIn" placeholder="Badalne ke liye likho, jaise: button ka rang lal karo" autocomplete="off">
+    <button class="btn" id="pvSend">BADLO</button>
+  </div>
+</div>
+
+<div class="dock">
+  <button class="pill" id="clearBtn">CLEAR</button>
+  <button class="mic" id="micBtn" aria-label="Mic">🎙</button>
+  <button class="pill" id="scanBtn">SCAN</button>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const KEY_STORE = 'n_gemini_key';
+  const MEM_STORE = 'n_memory_v1';
+  const NOTE_STORE = 'n_notes_v1';
+  const CHAT_STORE = 'n_session_memory';
+  const BUILD_STORE = 'n_builds_v1';
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  /* ---------- Clock ---------- */
+  function tick() {
+    const d = new Date(), h = d.getHours() % 12 || 12;
+    $('clock').textContent = `${String(h).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+  }
+  setInterval(tick, 1000); tick();
+
+  /* ---------- Visual stats ---------- */
+  const jitter = (v, mn, mx, a) => Math.min(mx, Math.max(mn, v + (Math.random() - .5) * a));
+  let p = 95, n = 78, c = 38, m = 54;
+  const spark = $('spark');
+  const bars = Array.from({length:7}, () => { const i = document.createElement('i'); spark.appendChild(i); return i; });
+  function setStat(b, v, val) { $(b).style.width = val + '%'; $(v).textContent = Math.round(val) + '%'; }
+  function updateStats() {
+    p = jitter(p, 88, 99, 2); n = jitter(n, 60, 92, 4); c = jitter(c, 20, 80, 10); m = jitter(m, 40, 70, 4);
+    setStat('powerBar','powerVal',p); setStat('neuralBar','neuralVal',n); setStat('cpuBar','cpuVal',c); setStat('memBar','memVal',m);
+    bars.forEach(b => b.style.height = (20 + Math.random() * 80) + '%');
+  }
+  setInterval(updateStats, 1500); updateStats();
+
+  /* ---------- Orb ---------- */
+  const cv = $('orb'), cx = cv.getContext('2d');
+  let t = 0, level = 0;
+  function drawOrb() {
+    const W = cv.width, R = W / 2;
+    cx.clearRect(0, 0, W, W);
+    cx.strokeStyle = 'rgba(63,224,255,.5)'; cx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k++) {
+      cx.beginPath();
+      for (let a = 0; a <= Math.PI * 2 + .01; a += .05) {
+        const r = R * .55 + Math.sin(a * (3 + k) + t * (1 + k * .4)) * (8 + level * 20) + k * 6;
+        const x = R + Math.cos(a) * r, y = R + Math.sin(a) * r;
+        a === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+      }
+      cx.stroke();
+    }
+    cx.fillStyle = 'rgba(63,224,255,.85)';
+    for (let i = 0; i < 90; i++) {
+      const a = i * 2.399, r = Math.sqrt(i / 90) * R * .5 * (1 + level * .3);
+      cx.fillRect(R + Math.cos(a + t * .2) * r, R + Math.sin(a + t * .2) * r, 2, 2);
+    }
+    t += .03; level *= .94;
+    requestAnimationFrame(drawOrb);
+  }
+  drawOrb();
+
+  /* ---------- Console ---------- */
+  const consoleEl = $('console');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function say(text, who = 'n') {
+    consoleEl.innerHTML = who === 'you' ? '<span class="you">आप:</span> ' + esc(text) : '<span>एन:</span> ' + esc(text);
+  }
+  function setCore(label, cls = '') { const el = $('coreLabel'); el.textContent = label; el.className = 'core-label ' + cls; }
+
+  /* ---------- Speech output ---------- */
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = /[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-IN';
+    u.pitch = .85; u.rate = 1.05;
+    u.onstart = () => setCore('SPEAKING', 'speaking');
+    u.onend = () => setCore('STANDBY');
+    speechSynthesis.speak(u);
+  }
+  const reply = (msg) => { say(msg); speak(msg); };
+
+  /* ---------- Key ---------- */
+  function getKey() { return store.get(KEY_STORE, '') || ''; }
+  function refreshKeyUI() {
+    const has = !!getKey();
+    $('keyBadge').textContent = has ? 'SAVED ✓' : 'NOT SET';
+    $('keyBadge').style.color = has ? 'var(--cyan)' : 'var(--red)';
+    $('linkTxt').textContent = has ? 'GEMINI' : 'OFFLINE';
+    $('keyInput').value = '';
+  }
+  $('keySave').addEventListener('click', () => {
+    const v = $('keyInput').value.trim();
+    if (v.length < 20) { say('Key chhoti lag rahi hai. Poori key paste karo.'); return; }
+    store.set(KEY_STORE, v); refreshKeyUI();
+    say('Key save ho gayi. Ab mujhse kuch bhi poochho.');
+  });
+  $('keyClear').addEventListener('click', () => { store.del(KEY_STORE); refreshKeyUI(); say('Key hata di gayi.'); });
+
+  /* ---------- Memory ---------- */
+  let memory = store.get(MEM_STORE, []);
+  function saveMemory() { store.set(MEM_STORE, memory); renderMemory(); }
+  function addMemory(text) {
+    const v = (text || '').trim();
+    if (!v) return false;
+    if (memory.some(x => x.text.toLowerCase() === v.toLowerCase())) return false;
+    memory.push({ id: Date.now() + Math.random(), text: v, at: new Date().toISOString() });
+    saveMemory();
+    return true;
+  }
+  function renderMemory() {
+    const list = $('memList');
+    list.innerHTML = '';
+    if (!memory.length) list.innerHTML = '<div class="empty">Abhi koi yaad nahi.</div>';
+    memory.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'item';
+      const txt = document.createElement('div');
+      txt.className = 'item-text';
+      txt.textContent = item.text;
+      txt.addEventListener('click', () => {
+        const nv = prompt('Is yaad ko badlo:', item.text);
+        if (nv && nv.trim()) { item.text = nv.trim(); saveMemory(); }
+      });
+      const del = document.createElement('button');
+      del.className = 'item-del';
+      del.textContent = '✕';
+      del.addEventListener('click', () => { memory = memory.filter(x => x.id !== item.id); saveMemory(); });
+      li.append(txt, del);
+      list.appendChild(li);
+    });
+    $('memBadge').textContent = memory.length;
+    $('memCount').textContent = memory.length;
+  }
+  $('memAdd').addEventListener('click', () => {
+    const raw = $('memIn').value.trim();
+    if (!raw) return;
+    const v = raw.replace(/^(ye |ये |इसे )?(yaad rakho|yaad rakhna|remember|याद रखो|याद रखना)[:,\s।]*/i, '').trim();
+    $('memIn').value = '';
+    if (!v) { reply('Yaad karne ke liye koi baat likho, jaise: mera shop Ramesh Kirana hai'); return; }
+    reply(addMemory(v) ? 'Yaad kar liya: ' + v : 'Ye baat pehle se yaad hai.');
+  });
+  $('memIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('memAdd').click(); });
+
+  /* ---------- Notes ---------- */
+  let notes = store.get(NOTE_STORE, []);
+  function addNote(text) { notes.push({ text, at: new Date().toISOString() }); store.set(NOTE_STORE, notes); }
+
+  /* ---------- Teaching (memory commands) ---------- */
+  function teachingReply(q) {
+    const low = q.toLowerCase();
+    let m = q.match(/^(?:ye |ये |इसे )?(?:yaad rakho|yaad rakhna|yaad rakhiye|remember|याद रखो|याद रखना|याद रखिए|याद रखिये)[:,\s।]+(.+)$/i);
+    if (m) return addMemory(m[1]) ? 'Theek hai, yaad kar liya: ' + m[1].trim() : 'Ye baat pehle se yaad hai.';
+    m = q.match(/^(?:bhool jao|bhul jao|forget|भूल जाओ|भूल जाना|भूल जाइए)[:,\s।]+(.+)$/i);
+    if (m) {
+      const key = m[1].trim().toLowerCase();
+      const before = memory.length;
+      memory = memory.filter(x => !x.text.toLowerCase().includes(key));
+      if (memory.length !== before) { saveMemory(); return 'Theek hai, bhool gaya: ' + m[1].trim(); }
+      return 'Mujhe aisi koi yaad nahi mili.';
+    }
+    if (/yaad kya|kya yaad|याद क्या|क्या याद|what do you remember|memory dikha/.test(low)) {
+      return memory.length ? 'Mujhe ye yaad hai: ' + memory.map(x => x.text).join(' | ') : 'Abhi kuch yaad nahi hai.';
+    }
+    return null;
+  }
+
+  /* ---------- Phone actions (sirf allowlist, har action confirm ke baad) ---------- */
+  const APP_ALLOW = {
+    whatsapp: { name: 'WhatsApp', pkg: 'com.whatsapp' },
+    youtube:  { name: 'YouTube',  pkg: 'com.google.android.youtube' },
+    maps:     { name: 'Maps',     pkg: 'com.google.android.apps.maps' },
+    settings: { name: 'Settings', intent: 'intent:#Intent;action=android.settings.SETTINGS;end' }
+  };
+  const APP_WORDS = [
+    [/whatsapp|व्हाट्सएप|वॉट्सऐप|व्हॉट्सएप/i, 'whatsapp'],
+    [/youtube|यूट्यूब/i, 'youtube'],
+    [/maps?|मैप्स|मैप/i, 'maps'],
+    [/settings?|सेटिंग्स|सेटिंग/i, 'settings']
+  ];
+
+  function parseAction(q) {
+    const hasOpen = /kholo|kholna|open|खोलो|खोल|chalu|चालू/i;
+    if (/timer|टाइमर/i.test(q)) {
+      const mm = q.match(/(\d+)\s*(second|sec|सेकंड|minute|min|मिनट|मिनिट|ghanta|hour|घंटा|घंटे)/i);
+      if (mm) {
+        const num = parseInt(mm[1], 10);
+        const unit = mm[2].toLowerCase();
+        const secs = /sec|सेकंड/.test(unit) ? num : /hour|ghanta|घंटा|घंटे/.test(unit) ? num * 3600 : num * 60;
+        return { type: 'timer', seconds: secs, label: num + ' ' + mm[2] + ' ka timer' };
+      }
+    }
+    if (/alarm|अलार्म/i.test(q)) {
+      const mm = q.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|baje|बजे)?/i);
+      if (mm) {
+        let h = parseInt(mm[1], 10);
+        const min = mm[2] ? parseInt(mm[2], 10) : 0;
+        const ap = (mm[3] || '').toLowerCase();
+        if (ap === 'pm' && h < 12) h += 12;
+        if (ap === 'am' && h === 12) h = 0;
+        if (h <= 23 && min <= 59) return { type: 'alarm', hour: h, minute: min, label: `${h}:${String(min).padStart(2,'0')} ka alarm` };
+      }
+    }
+    if (/call|कॉल|फोन|फ़ोन/i.test(q)) {
+      const mm = q.match(/(\+?\d[\d\s-]{7,14}\d)/);
+      if (mm) return { type: 'call', number: mm[1].replace(/[\s-]/g, ''), label: 'is number par call' };
+    }
+    if (hasOpen.test(q)) {
+      for (const [re, key] of APP_WORDS) {
+        if (re.test(q)) return { type: 'app', key, label: APP_ALLOW[key].name + ' kholna' };
+      }
+    }
+    return null;
+  }
+
+  function intentFor(action) {
+    if (action.type === 'timer') {
+      return 'intent:#Intent;action=android.intent.action.SET_TIMER;' +
+        'i.android.intent.extra.alarm.LENGTH=' + action.seconds + ';' +
+        'B.android.intent.extra.alarm.SKIP_UI=true;' +
+        'S.android.intent.extra.alarm.MESSAGE=N timer;end';
+    }
+    if (action.type === 'alarm') {
+      return 'intent:#Intent;action=android.intent.action.SET_ALARM;' +
+        'i.android.intent.extra.alarm.HOUR=' + action.hour + ';' +
+        'i.android.intent.extra.alarm.MINUTES=' + action.minute + ';' +
+        'B.android.intent.extra.alarm.SKIP_UI=true;' +
+        'S.android.intent.extra.alarm.MESSAGE=N alarm;end';
+    }
+    if (action.type === 'call') return 'tel:' + action.number;
+    if (action.type === 'app') {
+      const a = APP_ALLOW[action.key];
+      return a.intent || ('intent:#Intent;package=' + a.pkg + ';end');
+    }
+    return null;
+  }
+
+  let pending = null;
+  function setPending(a) { pending = a; $('pendingBadge').textContent = a ? 'WAITING' : 'READY'; }
+
+  function runAction(a) {
+    const url = intentFor(a);
+    if (!url) return 'Ye action abhi support nahi hai.';
+    try { window.location.href = url; } catch (e) { return 'Action nahi chal paya: ' + e.message; }
+    return 'Theek hai, ' + a.label + ' kar diya. Agar phone mein nahi hua, to Chrome ka permission check karo.';
+  }
+
+  /* ---------- Builder (Step 4) ---------- */
+  let builds = store.get(BUILD_STORE, []);
+  let activeBuild = null;
+
+  function saveBuilds() { store.set(BUILD_STORE, builds.slice(0, 10)); renderBuilds(); }
+
+  function renderBuilds() {
+    const list = $('buildList');
+    list.innerHTML = '';
+    if (!builds.length) list.innerHTML = '<div class="empty">Abhi koi page nahi bana. "calculator banao" bolo.</div>';
+    builds.forEach(b => {
+      const li = document.createElement('li');
+      li.className = 'item';
+      const txt = document.createElement('div');
+      txt.className = 'item-text';
+      txt.textContent = b.title;
+      txt.addEventListener('click', () => openPreview(b));
+      const del = document.createElement('button');
+      del.className = 'item-del';
+      del.textContent = '✕';
+      del.addEventListener('click', () => { builds = builds.filter(x => x.id !== b.id); saveBuilds(); });
+      li.append(txt, del);
+      list.appendChild(li);
+    });
+    $('buildBadge').textContent = builds.length;
+  }
+
+  // Kuch bhi banwana ho (game, app, website, calculator, page...) to builder chalega.
+  // "banao" wala verb hona zaroori hai, ya "chahiye" ke saath koi cheez ka naam.
+  function detectBuild(q) {
+    const verb = /(banao|बनाओ|बना\s*दो|बना\s*दीजिए|बना\s*दीजिये|बनाइए|बनाइये|बनाकर\s*दो|बनाके\s*दो|bana\s*do|bana\s*dijiye|bana\s*ke\s*do|banake\s*do|banwa\s*do|बनवा\s*दो|create)/i;
+    if (verb.test(q)) return q;
+    const noun = /(game|गेम|app|ऐप|website|वेबसाइट|page|पेज|calculator|कैलकुलेटर|form|फॉर्म|tool|टूल|quiz|क्विज़|क्विज|tracker|ट्रैकर|counter|काउंटर|dashboard|डैशबोर्ड|shooter|puzzle|पज़ल|clock|घड़ी)/i;
+    const want = /(chahiye|chaahiye|chahie|चाहिए|चाहिये|चाहीए)/i;
+    if (noun.test(q) && want.test(q) && !parseAction(q)) return q;
+    return null;
+  }
+
+  const BUILD_SYSTEM =
+    'Tum ek expert web developer ho. User ki maangi hui cheez ka ek poora, chalne wala HTML page banao. ' +
+    'Sirf ek HTML code block do, us ke bahar koi text nahi. Sab CSS aur JavaScript ek hi file mein ho. ' +
+    'Mobile par theek dikhe. Dark theme, amber aur gold rang (#ffb020, #ffd27a) jo N ke HUD se milta ho. ' +
+    'Labels user ki bhasha mein rakho (Hindi, Hinglish ya English). Koi external library ya internet link mat lagao. ' +
+    'Page complete hona chahiye, adhura nahi, aur </html> se khatam ho.';
+
+  // Gemini se HTML nikalna. Agar jawab adhura ho to bhi jo mila wo dikhate hain.
+  function extractHtml(text) {
+    const fence = text.match(/```(?:html)?\s*([\s\S]*?)(```|$)/i);
+    let html = (fence ? fence[1] : text).trim();
+    const start = html.search(/<!doctype html|<html/i);
+    if (start === -1) return { html: null, complete: false };
+    html = html.slice(start);
+    const complete = /<\/html>/i.test(html);
+    if (!complete) {
+      html = html + '\n<\/script><\/style>' + (/<\/body>/i.test(html) ? '' : '\n<\/body>') + '\n<\/html>';
+    }
+    return { html, complete };
+  }
+
+  function titleOf(html, fallback) {
+    const m = html.match(/<title>([^<]{1,60})<\/title>/i);
+    return (m && m[1].trim()) || fallback;
+  }
+
+  // Pehle naya model, agar wo na mile to purana model try karta hai
+  const BUILD_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+
+  async function callGeminiModel(model, body) {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(getKey()),
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    );
+    const raw = await res.text();
+    return { ok: res.ok, status: res.status, raw };
+  }
+
+  async function askGeminiBuild(request, previousHtml) {
+    const userText = previousHtml
+      ? 'Ye purana page hai:\n```html\n' + previousHtml + '\n```\nIsme ye badlav karo: ' + request + '\nPoora updated HTML do.'
+      : request;
+    const body = {
+      systemInstruction: { parts: [{ text: BUILD_SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: userText }] }],
+      generationConfig: { maxOutputTokens: 30000, temperature: 0.7 }
+    };
+    let lastErr = '';
+    for (const model of BUILD_MODELS) {
+      const cfg = model.startsWith('gemini-2.5')
+        ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: 0 } } }
+        : body;
+      const r = await callGeminiModel(model, cfg);
+      if (!r.ok) {
+        lastErr = 'HTTP ' + r.status + ' (' + model + ') ' + r.raw.slice(0, 160);
+        if (r.status === 404 || r.status === 400) continue; // model na mile to agla try karo
+        throw new Error(lastErr);
+      }
+      const data = JSON.parse(r.raw);
+      const cand = data?.candidates?.[0];
+      const text = (cand?.content?.parts || []).map(p => p.text || '').join('');
+      return { text, finish: cand?.finishReason || '' };
+    }
+    throw new Error(lastErr || 'Koi model nahi chala');
+  }
+
+  function openPreview(build) {
+    activeBuild = build;
+    $('pvTitle').textContent = build.title;
+    $('pvFrame').srcdoc = build.html;
+    $('pvStatus').textContent = build.note || '';
+    $('preview').hidden = false;
+  }
+  function closePreview() { $('preview').hidden = true; }
+
+  async function buildNew(request) {
+    if (!getKey()) return reply('Page banane ke liye pehle upar API key save karo.');
+    setCore('THINKING', 'thinking');
+    $('unitState').textContent = 'BUILDING';
+    say('Bana raha hoon, thoda wait karo... (game ya bada page 30-60 second le sakta hai)');
+    try {
+      const r = await askGeminiBuild(request, null);
+      const ex = extractHtml(r.text);
+      if (!ex.html) {
+        const shown = r.text.trim().slice(0, 120);
+        return reply('Page nahi bana. Gemini ne page ki jagah ye likha: ' + (shown || '(khaali jawab)') + '. Dobara bolo.');
+      }
+      const note = ex.complete
+        ? ''
+        : 'Jawab adhura tha (' + (r.finish || 'limit') + '), jo mila wahi dikha raha hoon. Chhota karke maango to poora aayega.';
+      const build = {
+        id: Date.now() + Math.random(), title: titleOf(ex.html, 'N page'), html: ex.html,
+        prompt: request, note, at: new Date().toISOString()
+      };
+      builds.unshift(build);
+      saveBuilds();
+      openPreview(build);
+      reply('Ban gaya: ' + build.title + '. Preview khul gaya hai.' + (ex.complete ? ' Wahan likh kar badlav kar sakte ho.' : ' Lekin adhura hai.'));
+    } catch (e) {
+      reply('Page nahi bana. ' + e.message);
+    } finally {
+      $('unitState').textContent = 'VOICE ACTIVE';
+      if (!/SPEAKING/.test($('coreLabel').textContent)) setCore('STANDBY');
+    }
+  }
+
+  async function editBuild(change) {
+    if (!activeBuild) return;
+    if (!getKey()) return reply('Badalne ke liye pehle upar API key save karo.');
+    $('pvStatus').textContent = 'Badal raha hoon...';
+    try {
+      const r = await askGeminiBuild(change, activeBuild.html);
+      const ex = extractHtml(r.text);
+      if (!ex.html) { $('pvStatus').textContent = 'Badlav nahi hua, jawab mein page nahi tha. Dobara likho.'; return; }
+      activeBuild.html = ex.html;
+      activeBuild.note = ex.complete ? '' : 'Badlav ka jawab adhura tha.';
+      activeBuild.at = new Date().toISOString();
+      builds = builds.map(b => b.id === activeBuild.id ? activeBuild : b);
+      saveBuilds();
+      $('pvFrame').srcdoc = ex.html;
+      $('pvStatus').textContent = (ex.complete ? 'Badlav ho gaya: ' : '') + change + (ex.complete ? '' : ' (adhura, dobara try karo)');
+    } catch (e) {
+      $('pvStatus').textContent = 'Badlav nahi hua. ' + e.message;
+    }
+  }
+
+  function downloadActive() {
+    if (!activeBuild) return;
+    const name = (activeBuild.title || 'n-page').toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g, '-').replace(/^-|-$/g, '') || 'n-page';
+    const blob = new Blob([activeBuild.html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name + '.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    $('pvStatus').textContent = 'Download shuru ho gaya: ' + name + '.html';
+  }
+
+  $('pvClose').addEventListener('click', closePreview);
+  $('pvDl').addEventListener('click', downloadActive);
+  $('pvSend').addEventListener('click', () => {
+    const v = $('pvIn').value.trim();
+    if (!v) return;
+    $('pvIn').value = '';
+    editBuild(v);
+  });
+  $('pvIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pvSend').click(); });
+
+  /* ---------- Gemini chat ---------- */
+  function buildSystem() {
+    const mem = memory.length
+      ? 'User ne ye baatein yaad karwayi hain, unka lihaz rakho:\n' + memory.map(x => '- ' + x.text).join('\n')
+      : 'Abhi user ne kuch yaad nahi karwaya.';
+    return 'Tum N (एन) ho, Tony Stark ke JARVIS jaise intelligent, calm aur bharosemand voice assistant. ' +
+      'User jis bhasha mein baat kare (Hindi, Hinglish ya English), usi mein short aur seedha jawab do, zyada se zyada 3-4 chhoti lines mein. ' +
+      'Phone par action (timer, alarm, call, app kholna) tum khud nahi chalate; agar user action maange to batao ki wo "5 minute ka timer lagao" jaise seedhe shabdon mein bole. ' +
+      'Page ya app banane ke liye user "calculator banao" jaise bolega. ' + mem;
+  }
+  async function askGemini(question) {
+    const history = store.get(CHAT_STORE, []);
+    const contents = [...history, { role: 'user', parts: [{ text: question }] }];
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(getKey()),
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: buildSystem() }] }, contents }) }
+    );
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 160));
+    const data = await res.json();
+    const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+    if (!text) throw new Error('Khaali jawab aaya');
+    history.push({ role: 'user', parts: [{ text: question }] });
+    history.push({ role: 'model', parts: [{ text }] });
+    store.set(CHAT_STORE, history.slice(-20));
+    return text;
+  }
+
+  /* ---------- Main handler ---------- */
+  async function handleCommand(raw) {
+    const q = (raw || '').trim();
+    if (!q) return;
+    say(q, 'you');
+    level = 1;
+
+    // 1) Confirmation ka jawab
+    if (pending) {
+      if (/^(haan|ha|haa|yes|ok|kar do|हाँ|हां|हा|कर दो|ठीक है)(?=\s|$|[।.!?,])/i.test(q)) {
+        const a = pending; setPending(null);
+        return reply(runAction(a));
+      }
+      if (/^(nahi|na|no|cancel|मत|नहीं|रहने दो)(?=\s|$|[।.!?,])/i.test(q)) {
+        setPending(null);
+        return reply('Theek hai, action cancel kar diya.');
+      }
+      setPending(null);
+    }
+
+    // 2) Notes
+    const nm = q.match(/^(?:note|नोट)[:,\s]+(.+)$/i);
+    if (nm) { addNote(nm[1].trim()); return reply('Note save kar liya: ' + nm[1].trim()); }
+    if (/mere notes|मेरे नोट|notes dikhao|notes batao/i.test(q)) {
+      return reply(notes.length ? 'Tumhare notes: ' + notes.map(x => x.text).join(' | ') : 'Abhi koi note nahi hai.');
+    }
+
+    // 3) Memory
+    const taught = teachingReply(q);
+    if (taught) return reply(taught);
+
+    // 4) Builder: "calculator banao"
+    const req = detectBuild(q);
+    if (req) return buildNew(req);
+
+    // 5) Phone action: pehle confirm
+    const action = parseAction(q);
+    if (action) {
+      setPending(action);
+      return reply('Kya main ' + action.label + ' laga doon? "haan" ya "nahi" bolo.');
+    }
+
+    // 6) Gemini chat
+    if (!getKey()) return reply('Asli jawab ke liye pehle upar API key save karo.');
+    setCore('THINKING', 'thinking');
+    $('unitState').textContent = 'THINKING';
+    let out;
+    try { out = await askGemini(q); }
+    catch (e) { out = 'Gemini se jawab nahi aaya. ' + e.message; }
+    say(out);
+    $('unitState').textContent = 'VOICE ACTIVE';
+    speak(out);
+  }
+
+  /* ---------- Mic ---------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = $('micBtn');
+  let rec = null, listening = false;
+  if (SR) {
+    rec = new SR();
+    rec.lang = 'hi-IN';
+    rec.interimResults = false;
+    rec.onresult = e => handleCommand(e.results[0][0].transcript);
+    rec.onend = stopListening;
+    rec.onerror = stopListening;
+  }
+  function startListening() {
+    if (!rec) { say('Voice is browser mein support nahi hai. Neeche type karo.'); return; }
+    if (listening) return;
+    listening = true;
+    micBtn.classList.add('live');
+    $('micTxt').textContent = 'LIVE';
+    $('modeTxt').textContent = 'LISTEN';
+    setCore('LISTENING', 'listening');
+    try { rec.start(); } catch (e) {}
+  }
+  function stopListening() {
+    listening = false;
+    micBtn.classList.remove('live');
+    $('micTxt').textContent = 'STANDBY';
+    $('modeTxt').textContent = 'VOICE';
+    if (!/SPEAKING|THINKING|BUILDING/.test($('coreLabel').textContent)) setCore('STANDBY');
+  }
+  micBtn.addEventListener('click', () => {
+    if (listening) { try { rec && rec.stop(); } catch (e) {} stopListening(); }
+    else startListening();
+  });
+
+  /* ---------- Typed input, modules, dock ---------- */
+  $('sendBtn').addEventListener('click', () => { const v = $('textIn').value; $('textIn').value = ''; handleCommand(v); });
+  $('textIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('sendBtn').click(); });
+  document.querySelectorAll('.mod').forEach(b => b.addEventListener('click', () => handleCommand(b.dataset.cmd)));
+  $('scanBtn').addEventListener('click', () => handleCommand('scan'));
+  $('clearBtn').addEventListener('click', () => { store.del(CHAT_STORE); say('Chat saaf kar di gayi. Memory, notes aur pages safe hain.'); });
+
+  /* ---------- Start ---------- */
+  refreshKeyUI();
+  renderMemory();
+  renderBuilds();
+  say(getKey() ? 'N taiyaar hai. "calculator banao" bolo ya kuch bhi poochho.' : 'Pehle upar API key save karo, phir mic dabakar bolo.');
+</script>
+</body>
+</html>
