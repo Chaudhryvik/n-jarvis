@@ -389,8 +389,25 @@
     [/settings?|सेटिंग्स|सेटिंग/i, 'settings']
   ];
 
-  function parseAction(q) {
-    const hasOpen = /kholo|kholna|open|खोलो|खोल|chalu|चालू/i;
+  const HI_NUM = {
+    'ek':1,'एक':1,'do':2,'दो':2,'teen':3,'तीन':3,'char':4,'चार':4,'paanch':5,'panch':5,'पांच':5,'पाँच':5,'पांच':5,
+    'chhe':6,'che':6,'chh':6,'छह':6,'छः':6,'saat':7,'सात':7,'aath':8,'आठ':8,'nau':9,'नौ':9,'das':10,'dus':10,'दस':10,
+    'gyarah':11,'ग्यारह':11,'barah':12,'बारह':12,'pachees':25,'पच्चीस':25,'tees':30,'तीस':30,'chalis':40,'चालीस':40,
+    'pachas':50,'पचास':50,'saath':60,'साठ':60,'bees':20,'बीस':20,'pandrah':15,'पंद्रह':15,'solah':16,'सोलह':16,'bis':20,'पंद्रा':15
+  };
+  function normalizeNums(q) {
+    const dev = '०१२३४५६७८९';
+    let out = q.replace(/[०-९]/g, ch => String(dev.indexOf(ch)));
+    out = out.split(/\s+/).map(tok => {
+      const clean = tok.replace(/[.,!?।]/g, '').toLowerCase();
+      return HI_NUM.hasOwnProperty(clean) ? String(HI_NUM[clean]) : tok;
+    }).join(' ');
+    return out;
+  }
+
+  function parseAction(rawQ) {
+    const q = normalizeNums(rawQ);
+    const hasOpen = /kholo|khol do|khol|kholna|open|chalu|chalao|start|launch|खोल|चालू|चलाओ|शुरू/i;
     if (/timer|टाइमर/i.test(q)) {
       const mm = q.match(/(\d+)\s*(second|sec|सेकंड|minute|min|मिनट|मिनिट|ghanta|hour|घंटा|घंटे)/i);
       if (mm) {
@@ -417,7 +434,7 @@
     }
     if (hasOpen.test(q)) {
       for (const [re, key] of APP_WORDS) {
-        if (re.test(q)) return { type: 'app', key, label: APP_ALLOW[key].name + ' kholna' };
+        if (re.test(q)) return { type: 'app', key, label: APP_ALLOW[key].name + ' kholoon' };
       }
     }
     return null;
@@ -521,6 +538,7 @@
 
   // Pehle naya model, agar wo na mile to purana model try karta hai
   const BUILD_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+  const CHAT_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
   async function callGeminiModel(model, body) {
     const res = await fetch(
@@ -650,17 +668,24 @@
       ? 'User ne ye baatein yaad karwayi hain, unka lihaz rakho:\n' + memory.map(x => '- ' + x.text).join('\n')
       : 'Abhi user ne kuch yaad nahi karwaya.';
     return 'Tum N (एन) ho, Tony Stark ke JARVIS jaise intelligent, calm aur bharosemand voice assistant. ' +
-      'User jis bhasha mein baat kare (Hindi, Hinglish ya English), usi mein short aur seedha jawab do, zyada se zyada 3-4 chhoti lines mein. ' +
+      'User jis bhasha mein baat kare (Hindi, Hinglish ya English), usi mein short aur seedha jawab do, bahut chhota, zyada se zyada 2 chhoti lines mein, seedha point par. ' +
       'Phone par action (timer, alarm, call, app kholna) tum khud nahi chalate; agar user action maange to batao ki wo "5 minute ka timer lagao" jaise seedhe shabdon mein bole. ' +
       'Page ya app banane ke liye user "calculator banao" jaise bolega. ' + mem;
   }
   async function askGemini(question) {
     const history = store.get(CHAT_STORE, []);
     const contents = [...history, { role: 'user', parts: [{ text: question }] }];
-    const body = { systemInstruction: { parts: [{ text: buildSystem() }] }, contents };
+    const body = {
+      systemInstruction: { parts: [{ text: buildSystem() }] },
+      contents,
+      generationConfig: { maxOutputTokens: 400, temperature: 0.6 }
+    };
     let ok = null, lastErr = '';
-    for (const model of BUILD_MODELS) {
-      const r = await callGeminiModel(model, body);
+    for (const model of CHAT_MODELS) {
+      const cfg = model.startsWith('gemini-2.5')
+        ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: 0 } } }
+        : body;
+      const r = await callGeminiModel(model, cfg);
       if (r.ok) { ok = r; break; }
       lastErr = 'HTTP ' + r.status + ' (' + model + ') ' + r.raw.slice(0, 160);
       if (r.status !== 404 && r.status !== 400) throw new Error(lastErr);
@@ -714,10 +739,28 @@
     const action = parseAction(q);
     if (action) {
       setPending(action);
-      return reply('Kya main ' + action.label + ' laga doon? "haan" ya "nahi" bolo.');
+      return reply('Kya main ' + action.label + (action.type === 'app' ? '?' : ' laga doon?') + ' "haan" ya "nahi" bolo.');
     }
 
-    // 6) Gemini chat
+    // 6) Turant jawab (internet ki zaroorat nahi)
+    if (/kitne baje|abhi baje|baje hain|time kya|time batao|time bata|samay batao|समय क्या|समय बताओ|टाइम क्या|टाइम बताओ|what time/i.test(q)) {
+      return reply('Abhi ' + $('clock').textContent.replace(/:\d\d /, ' ') + ' baje hain.');
+    }
+    if (/date|तारीख|aaj kya din|aaj kaun sa din|आज क्या दिन|आज कौन सा दिन|kaunsa din|कौनसा दिन/i.test(q)) {
+      const d = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      return reply('Aaj ki date hai: ' + d + '.');
+    }
+
+    // 6b) Phone ka sawal, par action samajh nahi aaya: Gemini ko nahi jayega
+    if (/timer|टाइमर|alarm|अलार्म|\bcall\b|कॉल|फोन|kholo|khol do|khol|kholna|खोलो|खोल|chalu|chalao|चालू|चलाओ|whatsapp|व्हाट्सएप|youtube|यूट्यूब|\bmaps?\b|मैप|settings?|सेटिंग|\bnote\b|नोट/i.test(q)) {
+      if (/timer|टाइमर/i.test(q)) return reply('Kitne minute ka timer lagaun? Jaise: "5 minute ka timer lagao".');
+      if (/alarm|अलार्म/i.test(q)) return reply('Kis time par alarm lagaun? Jaise: "7 baje alarm lagao".');
+      if (/\bcall\b|कॉल|फोन/i.test(q)) return reply('Kis number par call karoon? Number bolo, jaise: "9876543210 ko call karo".');
+      if (/\bnote\b|नोट/i.test(q)) return reply('Note kya likhun? Jaise: "note: kal dukan jaana hai".');
+      return reply('Ye app abhi nahi khul payi. Naam saaf bolo, jaise: "WhatsApp kholo", "YouTube kholo", "Maps kholo" ya "Settings kholo".');
+    }
+
+    // 7) Gemini chat
     if (!getKey()) return reply('Asli jawab ke liye pehle upar API key save karo.');
     setCore('THINKING', 'thinking');
     $('unitState').textContent = 'THINKING';
